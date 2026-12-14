@@ -58,19 +58,27 @@ Enterprise features need a license key and the organization name it was issued t
 
 ## Adding this module to your project dependencies
 
-Add the following dependency to your `pom.xml`/`build.gradle` file:
+Memgraph publishes this module as `org.memgraph:testcontainers-memgraph`. It does not bring Testcontainers with it:
+add it next to the `org.testcontainers:testcontainers` version you already use (tested with 2.0.x).
 
 === "Gradle"
     ```groovy
-    testImplementation "org.testcontainers:testcontainers-memgraph:{{latest_version}}"
+    testImplementation "org.testcontainers:testcontainers:{{latest_version}}"
+    testImplementation "org.memgraph:testcontainers-memgraph:0.1.0"
     ```
 
 === "Maven"
     ```xml
     <dependency>
         <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-memgraph</artifactId>
+        <artifactId>testcontainers</artifactId>
         <version>{{latest_version}}</version>
+        <scope>test</scope>
+    </dependency>
+    <dependency>
+        <groupId>org.memgraph</groupId>
+        <artifactId>testcontainers-memgraph</artifactId>
+        <version>0.1.0</version>
         <scope>test</scope>
     </dependency>
     ```
