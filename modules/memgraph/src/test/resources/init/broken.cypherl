@@ -1,0 +1,2 @@
+CREATE (:Person {name: "Ada"});
+THIS IS NOT CYPHER;

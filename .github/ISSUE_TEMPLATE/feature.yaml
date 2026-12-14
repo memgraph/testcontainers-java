@@ -37,6 +37,7 @@ body:
         - LDAP
         - LocalStack
         - MariaDB
+        - Memgraph
         - Milvus
         - MinIO
         - MockServer

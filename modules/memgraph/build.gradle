@@ -1,0 +1,19 @@
+description = "Testcontainers :: Memgraph"
+
+// Released by Memgraph from this fork; the user brings their own Testcontainers core.
+group = "org.memgraph"
+version = "0.1.0-SNAPSHOT"
+
+dependencies {
+    provided "org.testcontainers:testcontainers:${project['testcontainers.version']}"
+
+    testImplementation 'org.neo4j.driver:neo4j-java-driver:4.4.22'
+}
+
+test {
+    ['memgraph.image', 'memgraph.mage.image'].each { name ->
+        if (project.hasProperty(name)) {
+            systemProperty name, project.property(name)
+        }
+    }
+}

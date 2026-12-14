@@ -60,6 +60,7 @@ nav:
                 - modules/databases/db2.md
                 - modules/databases/influxdb.md
                 - modules/databases/mariadb.md
+                - modules/databases/memgraph.md
                 - modules/databases/mongodb.md
                 - modules/databases/mssqlserver.md
                 - modules/databases/mysql.md
