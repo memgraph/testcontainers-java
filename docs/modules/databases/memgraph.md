@@ -4,7 +4,7 @@ This module helps to run [Memgraph](https://memgraph.com/), a graph database tha
 using Testcontainers.
 
 It supports the official images `memgraph/memgraph` and `memgraph/memgraph-mage` (Memgraph with the MAGE graph
-algorithm library), version 3.15 or newer.
+algorithm library). The module is tested with Memgraph 3.15.
 
 ## Usage example
 
@@ -14,14 +14,16 @@ You can start a Memgraph container instance from any Java application by using:
 [Memgraph container](../../../modules/memgraph/src/test/java/org/testcontainers/memgraph/MemgraphContainerTest.java) inside_block:container
 <!--/codeinclude-->
 
-Connect with any Bolt driver, for example the Neo4j Java driver, to `memgraph.getBoltUrl()`. The container is ready
-when `start()` returns: Memgraph opens the Bolt port only after it has loaded its data and query modules.
+Connect with any Bolt driver to `memgraph.getBoltUrl()`. The container is ready when `start()` returns: the module
+waits until Memgraph answers a query with the configured credentials. If Memgraph exits during startup, for example
+on an unknown flag, `start()` fails; the container log shows the reason.
 
 ## Additional features
 
 ### Authentication
 
-Without authentication, Memgraph accepts any credentials. To create a user that every connection must use:
+Without authentication, Memgraph accepts any credentials. To create a user that every connection must use
+(Memgraph refuses user names with spaces or quotes):
 
 <!--codeinclude-->
 [Authentication](../../../modules/memgraph/src/test/java/org/testcontainers/memgraph/MemgraphContainerTest.java) inside_block:withAuth
@@ -29,7 +31,8 @@ Without authentication, Memgraph accepts any credentials. To create a user that 
 
 ### Configuration flags
 
-Memgraph flags are set with `withConfig(name, value)` and passed as `--name=value`:
+`withConfig(name, value)` appends `--name=value` to the container command. When a flag is set twice, Memgraph uses
+the last value. `bolt-port` cannot be changed:
 
 <!--codeinclude-->
 [Configuration flags](../../../modules/memgraph/src/test/java/org/testcontainers/memgraph/MemgraphContainerTest.java) inside_block:withConfig
@@ -37,11 +40,12 @@ Memgraph flags are set with `withConfig(name, value)` and passed as `--name=valu
 
 ### Init scripts
 
-Cypher scripts (one query per line, each ending with a semicolon) run after the container starts and before
-`start()` returns, in the order they were added. A failing query fails the start:
+Cypher scripts run after the container starts and before `start()` returns, in the given order. Each query ends with
+a semicolon. The first failing query fails the start; queries before it stay committed. `withInitScript` and
+`withInitScripts` replace scripts set earlier. A reused container does not run the scripts again:
 
 <!--codeinclude-->
-[Init scripts](../../../modules/memgraph/src/test/java/org/testcontainers/memgraph/MemgraphContainerTest.java) inside_block:withInitScript
+[Init scripts](../../../modules/memgraph/src/test/java/org/testcontainers/memgraph/MemgraphContainerTest.java) inside_block:withInitScripts
 <!--/codeinclude-->
 
 ### Enterprise license

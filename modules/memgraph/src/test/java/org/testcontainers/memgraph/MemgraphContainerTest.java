@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
@@ -66,6 +68,44 @@ class MemgraphContainerTest {
     }
 
     @Test
+    void passesShellMetacharactersInThePasswordToInitScripts() {
+        String password = "p a$s\"w\\o'rd`id` $HOME";
+        try (
+            MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE)
+                .withAuth("memgraph", password)
+                .withInitScript(MountableFile.forClasspathResource("init/01-create.cypherl"))
+        ) {
+            memgraph.start();
+
+            assertThat(
+                query(memgraph.getBoltUrl(), AuthTokens.basic("memgraph", password), "MATCH (p:Person) RETURN p")
+            )
+                .hasSize(1);
+        }
+    }
+
+    @Test
+    void rejectsEmptyCredentialsAndLicenseValues() {
+        MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withAuth("memgraph", null));
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withAuth("", "s3cret"));
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withEnterpriseLicense("key", null));
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withEnterpriseLicense("", "org"));
+        assertThat(memgraph.getEnvMap()).doesNotContainKeys("MEMGRAPH_USER", "MEMGRAPH_ENTERPRISE_LICENSE");
+    }
+
+    @Test
+    void failsToStartWhenMemgraphExits() {
+        try (MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE).withAuth("us er", "s3cret")) {
+            assertThatThrownBy(memgraph::start)
+                .isInstanceOf(ContainerLaunchException.class)
+                .rootCause()
+                .hasMessageContaining("Memgraph exited during startup");
+        }
+    }
+
+    @Test
     void passesConfigFlags() {
         try (
             // withConfig {
@@ -80,13 +120,40 @@ class MemgraphContainerTest {
     }
 
     @Test
+    void keepsTheCommandAndUsesTheLastValueOfAFlag() {
+        try (
+            MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE)
+                .withCommand("--log-level=INFO")
+                .withConfig("query-execution-timeout-sec", "7")
+                .withConfig("query-execution-timeout-sec", "42")
+        ) {
+            memgraph.start();
+
+            assertThat(configValue(memgraph, "log_level")).isEqualTo("INFO");
+            assertThat(configValue(memgraph, "query_execution_timeout_sec")).isEqualTo("42");
+        }
+    }
+
+    @Test
+    void rejectsFlagsTheModuleCannotUse() {
+        MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withConfig("--log-level", "TRACE"));
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withConfig("bolt-port", "7688"));
+        assertThatIllegalArgumentException().isThrownBy(() -> memgraph.withConfig("log-level", null));
+        assertThat(memgraph.getCommandParts()).isEmpty();
+    }
+
+    @Test
     void runsInitScriptsInOrderBeforeStartReturns() {
         try (
-            // withInitScript {
+            // withInitScripts {
             MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE)
                 .withAuth("memgraph", "s3cret")
-                .withInitScript(MountableFile.forClasspathResource("init/01-create.cypherl"))
-                .withInitScript(MountableFile.forClasspathResource("init/02-update.cypherl"))
+                .withInitScripts(
+                    MountableFile.forClasspathResource("init/01-create.cypherl"),
+                    MountableFile.forClasspathResource("init/02-update.cypherl")
+                )
             // }
         ) {
             memgraph.start();
@@ -99,6 +166,19 @@ class MemgraphContainerTest {
             assertThat(rows).hasSize(1);
             assertThat(rows.get(0).get("name").asString()).isEqualTo("Ada");
             assertThat(rows.get(0).get("visits").asLong()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    void withInitScriptReplacesEarlierScripts() {
+        try (
+            MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE)
+                .withInitScript(MountableFile.forClasspathResource("init/broken.cypherl"))
+                .withInitScript(MountableFile.forClasspathResource("init/01-create.cypherl"))
+        ) {
+            memgraph.start();
+
+            assertThat(query(memgraph.getBoltUrl(), AuthTokens.none(), "MATCH (p:Person) RETURN p")).hasSize(1);
         }
     }
 
@@ -117,6 +197,29 @@ class MemgraphContainerTest {
     }
 
     @Test
+    void rejectsAScriptWhoseLastQueryLacksASemicolon() {
+        MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE);
+
+        MountableFile script = MountableFile.forClasspathResource("init/missing-semicolon.cypherl");
+
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> {
+                memgraph.withInitScript(script);
+            })
+            .withMessageContaining("must end with ';'");
+    }
+
+    @Test
+    void skipsInitScriptsOnAReusedContainer() {
+        MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE)
+            .withInitScript(MountableFile.forClasspathResource("init/01-create.cypherl"));
+
+        // The container is not running: running the scripts would fail, skipping them does not.
+        assertThatCode(() -> memgraph.containerIsStarted(null, true)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> memgraph.containerIsStarted(null, false)).isNotNull();
+    }
+
+    @Test
     void startsTheMageImage() {
         try (MemgraphContainer memgraph = new MemgraphContainer(MAGE_IMAGE)) {
             memgraph.start();
@@ -131,6 +234,15 @@ class MemgraphContainerTest {
                 .collect(Collectors.toList());
             assertThat(procedures).contains("pagerank.get");
         }
+    }
+
+    @Test
+    void setsTheLicenseEnvironment() {
+        MemgraphContainer memgraph = new MemgraphContainer(MEMGRAPH_IMAGE).withEnterpriseLicense("key", "org");
+
+        assertThat(memgraph.getEnvMap())
+            .containsEntry("MEMGRAPH_ENTERPRISE_LICENSE", "key")
+            .containsEntry("MEMGRAPH_ORGANIZATION_NAME", "org");
     }
 
     @Test
