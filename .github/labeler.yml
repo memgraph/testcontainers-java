@@ -119,6 +119,10 @@
   - changed-files:
     - any-glob-to-any-file:
       - modules/mariadb/**/*
+"modules/memgraph":
+  - changed-files:
+    - any-glob-to-any-file:
+      - modules/memgraph/**/*
 "modules/milvus":
   - changed-files:
     - any-glob-to-any-file:
